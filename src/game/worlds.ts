@@ -7,103 +7,137 @@ import {
   FruitKind,
   GoalType,
   LevelConfig,
+  LEVELS_PER_REALM,
   MAX_LEVEL,
   NORMAL_FRUITS,
+  REALM_COUNT,
   WorldDef,
 } from './types';
 
-export const WORLDS: WorldDef[] = [
-  {
-    id: 1,
-    name: 'Sunbeam Meadow',
-    startLevel: 1,
-    endLevel: 100,
-    accent: '#2A8754',
-    tint: '#E6F4EC',
-    subtitle: 'Gentle warm-up harvests',
-  },
-  {
-    id: 2,
-    name: 'Honeybee Grove',
-    startLevel: 101,
-    endLevel: 200,
-    accent: '#C98A08',
-    tint: '#FFF5DA',
-    subtitle: 'Sweet golden combos',
-  },
-  {
-    id: 3,
-    name: 'Berry Brook',
-    startLevel: 201,
-    endLevel: 300,
-    accent: '#2B6CB0',
-    tint: '#E8F2FC',
-    subtitle: 'Cool splashing clears',
-  },
-  {
-    id: 4,
-    name: 'Blossom Terrace',
-    startLevel: 301,
-    endLevel: 400,
-    accent: '#C2415A',
-    tint: '#FCEAEF',
-    subtitle: 'Springtime fruit baskets',
-  },
-  {
-    id: 5,
-    name: 'Maple Hollow',
-    startLevel: 401,
-    endLevel: 500,
-    accent: '#C95A14',
-    tint: '#FDEEE4',
-    subtitle: 'Crisp autumn patterns',
-  },
-  {
-    id: 6,
-    name: 'Lantern Path',
-    startLevel: 501,
-    endLevel: 600,
-    accent: '#7A42A8',
-    tint: '#F2E9FB',
-    subtitle: 'Evening orchard glow',
-  },
-  {
-    id: 7,
-    name: 'Frosty Pear',
-    startLevel: 601,
-    endLevel: 700,
-    accent: '#1E7A8C',
-    tint: '#E5F6F9',
-    subtitle: 'Sparkling crisp clears',
-  },
-  {
-    id: 8,
-    name: 'Starlight Barn',
-    startLevel: 701,
-    endLevel: 800,
-    accent: '#3F5296',
-    tint: '#EBF0FA',
-    subtitle: 'Big cozy streaks',
-  },
-  {
-    id: 9,
-    name: 'Rainbow Ridge',
-    startLevel: 801,
-    endLevel: 900,
-    accent: '#B04A6E',
-    tint: '#FAEAF1',
-    subtitle: 'Colorful master boards',
-  },
-  {
-    id: 10,
-    name: 'Royal Orchard',
-    startLevel: 901,
-    endLevel: 1000,
-    accent: '#9E6900',
-    tint: '#FFF3CC',
-    subtitle: 'Grand crown finale',
-  },
+const REALM_PREFIXES = [
+  'Sunbeam',
+  'Honeybee',
+  'Berry',
+  'Blossom',
+  'Maple',
+  'Lantern',
+  'Frosty',
+  'Starlight',
+  'Rainbow',
+  'Royal',
+  'Amber',
+  'Emerald',
+  'Golden',
+  'Velvet',
+  'Dewdrop',
+  'Cedar',
+  'Whispering',
+  'Clover',
+  'Harvest',
+  'Silver',
+  'Breezy',
+  'Cinnamon',
+  'Morning',
+  'Twilight',
+  'Apricot',
+  'Willow',
+  'Buttercup',
+  'Moonlit',
+  'Orchid',
+  'Pebble',
+  'Saffron',
+  'Lavender',
+  'Heather',
+  'Mossy',
+  'Thistle',
+  'Meadowlark',
+  'Sunlit',
+  'Crisp',
+  'Coral',
+  'Misty',
 ];
+
+const REALM_PLACES = [
+  'Meadow',
+  'Grove',
+  'Brook',
+  'Terrace',
+  'Hollow',
+  'Path',
+  'Pear',
+  'Barn',
+  'Ridge',
+  'Orchard',
+  'Garden',
+  'Valley',
+  'Hill',
+  'Glade',
+  'Arbor',
+  'Haven',
+  'Lane',
+  'Pond',
+  'Creek',
+  'Knoll',
+  'Vista',
+  'Courtyard',
+  'Pasture',
+  'Pavilion',
+  'Sanctuary',
+];
+
+const REALM_PALETTES: { accent: string; tint: string; subtitle: string }[] = [
+  { accent: '#2A8754', tint: '#E6F4EC', subtitle: 'Sunlit rolling harvests' },
+  { accent: '#C98A08', tint: '#FFF5DA', subtitle: 'Sweet golden combos' },
+  { accent: '#2B6CB0', tint: '#E8F2FC', subtitle: 'Cool splashing clears' },
+  { accent: '#C2415A', tint: '#FCEAEF', subtitle: 'Springtime fruit baskets' },
+  { accent: '#C95A14', tint: '#FDEEE4', subtitle: 'Crisp autumn patterns' },
+  { accent: '#7A42A8', tint: '#F2E9FB', subtitle: 'Evening orchard glow' },
+  { accent: '#1E7A8C', tint: '#E5F6F9', subtitle: 'Sparkling crisp clears' },
+  { accent: '#3F5296', tint: '#EBF0FA', subtitle: 'Big cozy streaks' },
+  { accent: '#B04A6E', tint: '#FAEAF1', subtitle: 'Colorful master boards' },
+  { accent: '#9E6900', tint: '#FFF3CC', subtitle: 'Grand crown orchard' },
+];
+
+const ALL_REALM_NAMES: string[] = (() => {
+  const flagship: string[] = [];
+  const flagshipSet = new Set<string>();
+  for (let i = 0; i < 10; i++) {
+    const key = `${i},${i}`;
+    flagshipSet.add(key);
+    flagship.push(`${REALM_PREFIXES[i]} ${REALM_PLACES[i]}`);
+  }
+  const rest: string[] = [];
+  for (let l = 0; l < REALM_PLACES.length; l++) {
+    for (let p = 0; p < REALM_PREFIXES.length; p++) {
+      const key = `${p},${l}`;
+      if (!flagshipSet.has(key)) {
+        rest.push(`${REALM_PREFIXES[p]} ${REALM_PLACES[l]}`);
+      }
+    }
+  }
+  return [...flagship, ...rest];
+})();
+
+export const WORLDS: WorldDef[] = Array.from({ length: REALM_COUNT }, (_, idx) => {
+  const id = idx + 1;
+  const startLevel = idx * LEVELS_PER_REALM + 1;
+  const endLevel = Math.min(MAX_LEVEL, id * LEVELS_PER_REALM);
+  const palette = REALM_PALETTES[idx % REALM_PALETTES.length];
+  return {
+    id,
+    name: ALL_REALM_NAMES[idx],
+    startLevel,
+    endLevel,
+    accent: palette.accent,
+    tint: palette.tint,
+    subtitle: palette.subtitle,
+  };
+});
+
+export function getWorldById(worldId: number): WorldDef {
+  const clamped = Math.max(1, Math.min(REALM_COUNT, Math.floor(worldId)));
+  return WORLDS[clamped - 1];
+}
 
 export const BUDDIES: BuddyDef[] = [
   {
@@ -154,24 +188,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'first_lines',
     title: 'Sprout Starter',
-    description: 'Clear 10 full lines in total',
-    coinBonus: 25,
-    target: 10,
+    description: 'Clear 25 full lines in total',
+    coinBonus: 30,
+    target: 25,
     metric: 'lines',
   },
   {
     id: 'gold_finder',
     title: 'Golden Picker',
-    description: 'Gather 10 golden apples',
-    coinBonus: 35,
-    target: 10,
+    description: 'Gather 20 golden apples',
+    coinBonus: 45,
+    target: 20,
     metric: 'gold',
   },
   {
     id: 'level_10',
     title: 'First Milestone',
     description: 'Reach Level 10',
-    coinBonus: 50,
+    coinBonus: 60,
     target: 10,
     metric: 'level',
   },
@@ -179,40 +213,40 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'combo_3',
     title: 'Streak Spark',
     description: 'Hit a ×3 streak in a row',
-    coinBonus: 45,
+    coinBonus: 55,
     target: 3,
     metric: 'combo',
   },
   {
-    id: 'stars_30',
+    id: 'stars_50',
     title: 'Star Basket',
-    description: 'Earn 30 level stars',
-    coinBonus: 60,
-    target: 30,
+    description: 'Earn 50 level stars',
+    coinBonus: 80,
+    target: 50,
     metric: 'stars',
   },
   {
-    id: 'level_50',
-    title: 'Meadow Explorer',
-    description: 'Reach Level 50',
-    coinBonus: 90,
-    target: 50,
+    id: 'level_100',
+    title: 'Chapter Hero',
+    description: 'Reach Level 100',
+    coinBonus: 150,
+    target: 100,
     metric: 'level',
   },
   {
     id: 'buddy_collector',
     title: 'Best Friends',
     description: 'Unlock 3 orchard buddies',
-    coinBonus: 70,
+    coinBonus: 80,
     target: 3,
     metric: 'buddies',
   },
   {
-    id: 'level_100',
-    title: 'World Champion',
-    description: 'Complete Sunbeam Meadow (Level 101)',
-    coinBonus: 150,
-    target: 101,
+    id: 'level_1000',
+    title: 'Realm 2 Traveler',
+    description: 'Reach Level 1,001 (Realm 2)',
+    coinBonus: 350,
+    target: 1001,
     metric: 'level',
   },
 ];
@@ -240,6 +274,10 @@ const LEVEL_ADJECTIVES = [
   'Jolly',
   'Berry',
   'Blossom',
+  'Amber',
+  'Crisp',
+  'Velvet',
+  'Misty',
 ];
 
 const LEVEL_NOUNS = [
@@ -259,6 +297,10 @@ const LEVEL_NOUNS = [
   'Circle',
   'Hollow',
   'Ridge',
+  'Terrace',
+  'Grove',
+  'Valley',
+  'Crown',
 ];
 
 const PATTERNS: BoardPattern[] = [
@@ -271,7 +313,7 @@ const PATTERNS: BoardPattern[] = [
   'twins',
 ];
 
-// Deterministic fast PRNG (Mulberry32) so Level N is always the exact same fun board
+// Deterministic fast PRNG (Mulberry32) so any of 1,000,000 levels is generated in < 0.01ms
 export function createSeededRng(seed: number): () => number {
   let t = seed >>> 0;
   return () => {
@@ -283,18 +325,26 @@ export function createSeededRng(seed: number): () => number {
 }
 
 export function getWorldForLevel(level: number): WorldDef {
-  const clamped = Math.max(1, Math.min(MAX_LEVEL, level));
-  const idx = Math.floor((clamped - 1) / 100);
+  const clamped = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  const idx = Math.floor((clamped - 1) / LEVELS_PER_REALM);
   return WORLDS[Math.min(WORLDS.length - 1, idx)];
 }
 
 export function buildLevelConfig(rawLevel: number): LevelConfig {
-  const level = Math.max(1, Math.min(MAX_LEVEL, rawLevel));
+  const level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(rawLevel)));
   const world = getWorldForLevel(level);
-  const isMilestone = level % 10 === 0;
-  const rng = createSeededRng(level * 7919 + 131);
+  const milestoneTier: LevelConfig['milestoneTier'] =
+    level % 1000 === 0
+      ? 'grand'
+      : level % 100 === 0
+        ? 'chapter'
+        : level % 10 === 0
+          ? 'crown'
+          : 'none';
+  const isMilestone = milestoneTier !== 'none';
+  const rng = createSeededRng((level * 7919 + 131) ^ (level >>> 4));
 
-  // Handcrafted welcoming first 5 levels so kids feel instant delight!
+  // Handcrafted, satisfying opening 5 levels (longer than tiny 2-move intros!)
   if (level === 1) {
     return {
       level: 1,
@@ -302,14 +352,15 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
       worldName: world.name,
       titlePl: 'First Harvest',
       goalType: 'lines',
-      target: 2,
-      descriptionPl: 'Clear 2 full lines',
-      prefillCount: 10,
+      target: 5,
+      descriptionPl: 'Clear 5 full lines',
+      prefillCount: 12,
       goldenOnBoard: 1,
       pattern: 'twins',
       isMilestone: false,
-      coinReward: 20,
-      threeStarMoves: 10,
+      milestoneTier: 'none',
+      coinReward: 25,
+      threeStarMoves: 18,
     };
   }
   if (level === 2) {
@@ -319,15 +370,16 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
       worldName: world.name,
       titlePl: 'Apple Basket',
       goalType: 'fruit',
-      target: 8,
+      target: 18,
       targetFruit: 'apple',
-      descriptionPl: 'Clear 8 Apples',
-      prefillCount: 12,
+      descriptionPl: 'Clear 18 Apples',
+      prefillCount: 14,
       goldenOnBoard: 1,
       pattern: 'corners',
       isMilestone: false,
-      coinReward: 20,
-      threeStarMoves: 14,
+      milestoneTier: 'none',
+      coinReward: 30,
+      threeStarMoves: 26,
     };
   }
   if (level === 3) {
@@ -337,14 +389,15 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
       worldName: world.name,
       titlePl: 'Golden Apples',
       goalType: 'gold',
-      target: 2,
-      descriptionPl: 'Collect 2 golden apples',
-      prefillCount: 12,
+      target: 4,
+      descriptionPl: 'Collect 4 golden apples',
+      prefillCount: 14,
       goldenOnBoard: 2,
       pattern: 'cross',
       isMilestone: false,
-      coinReward: 25,
-      threeStarMoves: 14,
+      milestoneTier: 'none',
+      coinReward: 35,
+      threeStarMoves: 26,
     };
   }
   if (level === 4) {
@@ -354,14 +407,15 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
       worldName: world.name,
       titlePl: 'Sunny Score',
       goalType: 'score',
-      target: 140,
-      descriptionPl: 'Score 140 points',
-      prefillCount: 12,
-      goldenOnBoard: 1,
+      target: 320,
+      descriptionPl: 'Score 320 points',
+      prefillCount: 14,
+      goldenOnBoard: 2,
       pattern: 'ring',
       isMilestone: false,
-      coinReward: 25,
-      threeStarMoves: 12,
+      milestoneTier: 'none',
+      coinReward: 35,
+      threeStarMoves: 22,
     };
   }
   if (level === 5) {
@@ -373,79 +427,121 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
       goalType: 'combo',
       target: 2,
       descriptionPl: 'Hit a ×2 streak!',
-      prefillCount: 14,
+      prefillCount: 16,
       goldenOnBoard: 2,
       pattern: 'diagonals',
       isMilestone: false,
-      coinReward: 30,
-      threeStarMoves: 14,
+      milestoneTier: 'none',
+      coinReward: 40,
+      threeStarMoves: 22,
     };
   }
 
-  // Smooth gentle scaling across all 1,000 levels (never cruelly hard!)
-  const progressRatio = Math.min(1, (level - 1) / 400);
-  const difficultyWave = ((level - 1) % 10) / 9; // Easy level 1 of each block, celebratory peak at 10
+  // Logarithmic long-arc scaling across 1,000,000 levels so every stage feels
+  // meaty, cozy, and deeply rewarding without ever becoming impossible!
+  const logProgress = Math.min(1, Math.log10(level) / 6); // 0 → 1 across 1..1,000,000
+  const difficultyWave = ((level - 1) % 10) / 9;
+  const chapterWave = (Math.floor((level - 1) / 10) % 10) / 9;
 
   const goalCycle: GoalType[] = ['lines', 'fruit', 'gold', 'score', 'combo'];
-  const goalType: GoalType = isMilestone
-    ? 'lines'
-    : goalCycle[(level - 1 + Math.floor(level / 25)) % goalCycle.length];
+  const goalType: GoalType =
+    milestoneTier === 'grand'
+      ? 'score'
+      : isMilestone
+        ? 'lines'
+        : goalCycle[(level - 1 + Math.floor(level / 37)) % goalCycle.length];
 
-  let target = 3;
+  let target = 7;
   let targetFruit: FruitKind | undefined;
   let descriptionPl = '';
 
+  const milestoneBoost =
+    milestoneTier === 'grand'
+      ? 10
+      : milestoneTier === 'chapter'
+        ? 6
+        : milestoneTier === 'crown'
+          ? 3
+          : 0;
+
   if (goalType === 'lines') {
     target = Math.round(
-      3 + progressRatio * 5 + difficultyWave * 2 + (isMilestone ? 2 : 0),
+      7 + logProgress * 12 + difficultyWave * 3 + chapterWave * 2 + milestoneBoost,
     );
     descriptionPl = `Clear ${target} full lines`;
   } else if (goalType === 'score') {
-    target = Math.round(
-      (130 + progressRatio * 340 + difficultyWave * 90) / 10,
-    ) * 10;
-    descriptionPl = `Score ${target} points`;
+    const raw =
+      360 +
+      logProgress * 1100 +
+      difficultyWave * 180 +
+      chapterWave * 120 +
+      milestoneBoost * 55;
+    target = Math.round(raw / 20) * 20;
+    descriptionPl = `Score ${target.toLocaleString()} points`;
   } else if (goalType === 'gold') {
-    target = Math.min(6, Math.round(2 + progressRatio * 3 + difficultyWave));
+    target = Math.min(
+      14,
+      Math.round(4 + logProgress * 7 + difficultyWave * 2 + Math.floor(milestoneBoost / 3)),
+    );
     descriptionPl = `Collect ${target} golden apples`;
   } else if (goalType === 'fruit') {
     targetFruit = NORMAL_FRUITS[Math.floor(rng() * NORMAL_FRUITS.length)];
-    target = Math.min(24, Math.round(8 + progressRatio * 10 + difficultyWave * 4));
+    target = Math.min(
+      54,
+      Math.round(18 + logProgress * 24 + difficultyWave * 6 + chapterWave * 4),
+    );
     const fruitLabel =
       targetFruit.charAt(0).toUpperCase() + targetFruit.slice(1);
     descriptionPl = `Clear ${target} ${fruitLabel}s`;
   } else {
-    target = level < 35 ? 2 : 3;
+    target = level < 30 ? 2 : level < 1500 ? 3 : 4;
     descriptionPl = `Hit a ×${target} streak!`;
   }
 
   const adj = LEVEL_ADJECTIVES[Math.floor(rng() * LEVEL_ADJECTIVES.length)];
   const noun = LEVEL_NOUNS[Math.floor(rng() * LEVEL_NOUNS.length)];
-  const titlePl = isMilestone ? `Crown ${noun}` : `${adj} ${noun}`;
+  const titlePl =
+    milestoneTier === 'grand'
+      ? `Grand ${noun}`
+      : milestoneTier === 'chapter'
+        ? `Royal ${noun}`
+        : milestoneTier === 'crown'
+          ? `Crown ${noun}`
+          : `${adj} ${noun}`;
 
   const pattern = PATTERNS[Math.floor(rng() * PATTERNS.length)];
-  const prefillCount = Math.min(22, Math.round(10 + progressRatio * 8 + difficultyWave * 3));
+  const prefillCount = Math.min(
+    24,
+    Math.round(12 + logProgress * 9 + difficultyWave * 3),
+  );
   const goldenOnBoard =
     goalType === 'gold'
-      ? Math.min(3, Math.max(2, Math.ceil(target / 2)))
-      : isMilestone
-        ? 2
-        : 1;
+      ? Math.min(4, Math.max(2, Math.ceil(target / 3)))
+      : milestoneTier === 'grand'
+        ? 3
+        : isMilestone
+          ? 2
+          : 1;
 
-  const coinReward = isMilestone
-    ? 50
-    : Math.round(15 + (world.id - 1) * 2 + difficultyWave * 10);
+  const coinReward =
+    milestoneTier === 'grand'
+      ? 400
+      : milestoneTier === 'chapter'
+        ? 150
+        : milestoneTier === 'crown'
+          ? 60
+          : Math.round(25 + logProgress * 25 + difficultyWave * 10);
 
   const threeStarMoves =
     goalType === 'lines'
-      ? Math.max(10, target * 4 + 4)
+      ? Math.max(18, target * 4 + 4)
       : goalType === 'score'
-        ? Math.max(10, Math.round(target / 18) + 5)
+        ? Math.max(18, Math.round(target / 22) + 8)
         : goalType === 'fruit'
-          ? Math.max(12, target + 6)
+          ? Math.max(22, Math.round(target * 1.4) + 6)
           : goalType === 'gold'
-            ? Math.max(12, target * 5 + 4)
-            : 14;
+            ? Math.max(20, target * 5 + 6)
+            : target * 9 + 6;
 
   return {
     level,
@@ -460,6 +556,7 @@ export function buildLevelConfig(rawLevel: number): LevelConfig {
     goldenOnBoard,
     pattern,
     isMilestone,
+    milestoneTier,
     coinReward,
     threeStarMoves,
   };
@@ -510,7 +607,7 @@ export function buildLevelBoard(config: LevelConfig): BoardGrid {
   const board: BoardGrid = Array.from({ length: BOARD_SIZE }, () =>
     Array.from({ length: BOARD_SIZE }, () => null),
   );
-  const rng = createSeededRng(config.level * 104729 + 57);
+  const rng = createSeededRng((config.level * 104729 + 57) ^ (config.level >>> 3));
 
   let pool = getPatternCandidates(config.pattern);
   if (pool.length === 0) {
@@ -520,7 +617,6 @@ export function buildLevelBoard(config: LevelConfig): BoardGrid {
     }
   }
 
-  // Deduplicate and shuffle deterministically
   const seen = new Set<string>();
   const unique: [number, number][] = [];
   for (const pair of pool) {
@@ -535,7 +631,6 @@ export function buildLevelBoard(config: LevelConfig): BoardGrid {
     [unique[i], unique[j]] = [unique[j], unique[i]];
   }
 
-  // Also keep random extras if pattern has fewer slots than prefillCount
   const extras: [number, number][] = [];
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
@@ -552,7 +647,7 @@ export function buildLevelBoard(config: LevelConfig): BoardGrid {
   let goldenPlaced = 0;
   let targetFruitPlaced = 0;
   const desiredTargetFruit =
-    config.goalType === 'fruit' ? Math.min(6, Math.ceil(config.target / 2)) : 0;
+    config.goalType === 'fruit' ? Math.min(8, Math.ceil(config.target / 3)) : 0;
 
   for (const [r, c] of ordered) {
     if (placed >= config.prefillCount && goldenPlaced >= config.goldenOnBoard) {

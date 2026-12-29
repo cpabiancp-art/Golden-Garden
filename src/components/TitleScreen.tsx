@@ -112,8 +112,8 @@ export function TitleScreen({
         </h1>
 
         <p className="mt-1.5 text-sm sm:text-base text-[#5c4b3b] max-w-[40ch] leading-relaxed">
-          {MAX_LEVEL.toLocaleString()} cozy levels across 10 seasonal worlds.
-          Collect stars, coins, and adorable orchard friends!
+          {MAX_LEVEL.toLocaleString()} longer, richer orchard levels across 1,000
+          unique realms. Collect stars, coins, and cute friends!
         </p>
 
         {/* Daily Harvest Gift banner (shown once per day when ready) */}
@@ -145,7 +145,7 @@ export function TitleScreen({
                 : 'text-[#5c4b3b] hover:text-[#241b14]'
             }`}
           >
-            1,000 Levels
+            1M Levels
           </button>
           <button
             type="button"
@@ -164,7 +164,7 @@ export function TitleScreen({
 
         <p className="mt-1.5 text-xs sm:text-sm text-[#6b5948]">
           {selectedMode === 'levels'
-            ? `World ${currentWorld.id}: ${currentWorld.name} · Level ${progress.highestLevel}`
+            ? `Realm ${currentWorld.id}: ${currentWorld.name} · Level ${progress.highestLevel.toLocaleString()}`
             : 'Endless calm play — beat your personal best.'}
         </p>
 
@@ -179,7 +179,7 @@ export function TitleScreen({
           <Play className="w-6 h-6 fill-current" />
           <span>
             {selectedMode === 'levels'
-              ? `Play Level ${progress.highestLevel}`
+              ? `Play Level ${progress.highestLevel.toLocaleString()}`
               : 'Play Relax Mode'}
           </span>
         </button>

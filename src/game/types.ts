@@ -21,7 +21,9 @@ export interface FruitStyle {
 }
 
 export const BOARD_SIZE = 8;
-export const MAX_LEVEL = 1000;
+export const MAX_LEVEL = 1_000_000;
+export const REALM_COUNT = 1000;
+export const LEVELS_PER_REALM = 1000;
 
 export const FRUIT_STYLES: Record<FruitKind, FruitStyle> = {
   apple: {
@@ -165,6 +167,7 @@ export interface LevelConfig {
   goldenOnBoard: number;
   pattern: BoardPattern;
   isMilestone: boolean;
+  milestoneTier: 'none' | 'crown' | 'chapter' | 'grand';
   coinReward: number;
   threeStarMoves: number;
 }

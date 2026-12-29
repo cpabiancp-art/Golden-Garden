@@ -1,4 +1,4 @@
-import { BuddyId, SavedProgress } from './types';
+import { BuddyId, MAX_LEVEL, SavedProgress } from './types';
 
 const STORAGE_KEY = 'zloty_sad_progress_v1';
 
@@ -44,7 +44,7 @@ export function loadProgress(): SavedProgress {
       bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
       highestLevel:
         typeof parsed.highestLevel === 'number' && parsed.highestLevel >= 1
-          ? Math.min(1000, parsed.highestLevel)
+          ? Math.min(MAX_LEVEL, Math.floor(parsed.highestLevel))
           : 1,
       totalLines: typeof parsed.totalLines === 'number' ? parsed.totalLines : 0,
       totalGold: typeof parsed.totalGold === 'number' ? parsed.totalGold : 0,

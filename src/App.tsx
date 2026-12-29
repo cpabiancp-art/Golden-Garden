@@ -1459,21 +1459,27 @@ export default function App() {
 
       {/* Main play column: centered cleanly inside 100dvh */}
       <main className="flex-1 w-full max-w-[540px] px-3 sm:px-4 pb-2.5 flex flex-col items-center justify-center gap-2 sm:gap-2.5 min-h-0">
-        {/* Clickable level goal strip (opens 1,000-level map!) */}
+        {/* Clickable level goal strip (opens 1,000,000-level map!) */}
         {levelConfig && goalInfo && (
           <button
             type="button"
             onClick={() => setShowLevelMap(true)}
             className="w-full max-w-[min(92vw,calc(100dvh-292px),460px)] px-3.5 py-2 rounded-2xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] shadow-sm flex flex-col gap-1 shrink-0 text-left transition-colors cursor-pointer"
-            aria-label="Open 1,000 levels map"
+            aria-label="Open 1,000,000 levels map"
           >
             <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
               <span className="font-semibold text-[#241b14] truncate flex items-center gap-1.5">
                 {levelConfig.isMilestone && (
-                  <Crown className="w-3.5 h-3.5 text-[#d99710] shrink-0" />
+                  <Crown
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      levelConfig.milestoneTier === 'grand'
+                        ? 'text-[#b54708]'
+                        : 'text-[#d99710]'
+                    }`}
+                  />
                 )}
                 <span>
-                  Lv {levelConfig.level} · {levelConfig.titlePl}
+                  Lv {levelConfig.level.toLocaleString()} · {levelConfig.titlePl}
                 </span>
                 <Map className="w-3.5 h-3.5 text-[#7a6857] shrink-0" />
               </span>
@@ -1697,15 +1703,22 @@ export default function App() {
               ))}
             </div>
             <h2 className="font-display text-3xl font-bold text-[#241b14]">
-              Level {levelConfig.level} Complete!
+              Level {levelConfig.level.toLocaleString()} Complete!
             </h2>
             <p className="mt-1.5 text-sm text-[#6b5948]">
               {levelConfig.worldName} · {levelConfig.titlePl}
+              {levelConfig.milestoneTier === 'grand'
+                ? ' · Grand Milestone!'
+                : levelConfig.milestoneTier === 'chapter'
+                  ? ' · Chapter Milestone!'
+                  : ''}
             </p>
             <div className="mt-4 py-3 border-y border-[#e1d6c1] flex items-center justify-center gap-6 tabular-nums">
               <div>
                 <div className="text-xs text-[#6b5948]">Score</div>
-                <div className="text-2xl font-bold text-[#1f5c3f]">{score}</div>
+                <div className="text-2xl font-bold text-[#1f5c3f]">
+                  {score.toLocaleString()}
+                </div>
               </div>
               <div className="w-px h-8 bg-[#dfd4bf]" aria-hidden="true" />
               <div>
@@ -1725,7 +1738,7 @@ export default function App() {
                   }}
                   className="min-h-[56px] w-full rounded-2xl bg-[#1f5c3f] hover:bg-[#174931] text-white text-lg font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-95"
                 >
-                  <span>Next Level ({currentLevel + 1})</span>
+                  <span>Next Level ({(currentLevel + 1).toLocaleString()})</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
               )}
