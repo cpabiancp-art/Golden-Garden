@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Outfit", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --wood-frame: #5b3a22;
+  --wood-frame-dark: #3e2514;
+  --board-well: #efe8d8;
+  --cell-empty: #e3d9c3;
+  --cell-empty-edge: #cfc2a6;
+  --ink: #241b14;
+  --ink-muted: #5c4b3b;
+  --forest: #1f5c3f;
+  --forest-hover: #174931;
+  --gold: #e5a31d;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  background-color: #d9c7ab;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.wood-surface {
+  background-color: #a67846;
+  background-image: linear-gradient(
+      180deg,
+      rgba(255, 245, 224, 0.24) 0%,
+      rgba(62, 37, 20, 0.34) 100%
+    ),
+    url("/src/assets/images/orchard_table_bg_1798582419060.jpg");
+  background-size: cover;
+  background-position: center;
+}
+
+.wood-board {
+  background: linear-gradient(160deg, #744d2e 0%, #56351c 55%, #442815 100%);
+  box-shadow:
+    0 24px 48px -14px rgba(34, 20, 10, 0.55),
+    0 6px 14px rgba(34, 20, 10, 0.28),
+    inset 0 2px 0 rgba(255, 228, 190, 0.28),
+    inset 0 -3px 0 rgba(26, 14, 6, 0.5);
+}
+
+.paper-panel {
+  background: linear-gradient(180deg, #fbf8f1 0%, #f3ece0 100%);
+  box-shadow:
+    0 20px 44px -16px rgba(36, 22, 10, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.tile-bevel {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.22),
+    0 3px 6px rgba(36, 22, 10, 0.24);
+}
+
+.tile-gold-shimmer {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 252, 220, 0.72),
+    inset 0 -3px 0 rgba(161, 98, 7, 0.4),
+    0 0 14px rgba(245, 184, 46, 0.65);
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.4;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes float-up {
+  0% {
+    transform: translate(-50%, 0) scale(0.88);
+    opacity: 0;
+  }
+  16% {
+    transform: translate(-50%, -12px) scale(1.08);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -56px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -74px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes board-nudge {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-3px, 1px, 0);
+  }
+  50% {
+    transform: translate3d(3px, -1px, 0);
+  }
+  75% {
+    transform: translate3d(-2px, 0, 0);
+  }
+}
+
+@keyframes gentle-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes line-clear-flash {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float-up {
+  animation: float-up 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-board-nudge {
+  animation: board-nudge 180ms ease-out;
+}
+
+.animate-gentle-pulse {
+  animation: gentle-pulse 1100ms ease-in-out infinite;
+}
+
+.animate-line-clear {
+  animation: line-clear-flash 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in,
+  .animate-float-up,
+  .animate-board-nudge,
+  .animate-gentle-pulse,
+  .animate-line-clear {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

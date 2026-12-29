@@ -1,0 +1,6 @@
+{
+  "name": "Złoty Sad",
+  "description": "Ciepła, prosta i wciągająca gra logiczna z drewnianymi owocowymi klockami dla dzieci i seniorów. Bez limitu czasu, z dużymi czytelnymi elementami, podpowiedziami i relaksującymi dźwiękami.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
