@@ -118,3 +118,26 @@ export function playUndoSound(): void {
 export function playSoftErrorSound(): void {
   playTone(196.0, 0.11, 'triangle', 0.07, 0);
 }
+
+export function playCoinSound(): void {
+  playTone(987.77, 0.1, 'sine', 0.09, 0);
+  playTone(1318.51, 0.18, 'sine', 0.08, 0.06);
+}
+
+export function playHammerSound(): void {
+  playTone(320, 0.07, 'triangle', 0.14, 0);
+  playTone(580, 0.16, 'sine', 0.1, 0.05);
+  playTone(860, 0.2, 'sine', 0.06, 0.09);
+}
+
+export function playShuffleSound(): void {
+  [440, 523.25, 659.25].forEach((freq, i) => {
+    playTone(freq, 0.12, 'triangle', 0.08, i * 0.045);
+  });
+}
+
+export function playGiftSound(): void {
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+    playTone(freq, 0.28, 'sine', 0.11, i * 0.07);
+  });
+}

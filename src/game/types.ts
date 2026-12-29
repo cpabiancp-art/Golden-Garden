@@ -21,6 +21,7 @@ export interface FruitStyle {
 }
 
 export const BOARD_SIZE = 8;
+export const MAX_LEVEL = 1000;
 
 export const FRUIT_STYLES: Record<FruitKind, FruitStyle> = {
   apple: {
@@ -130,14 +131,61 @@ export interface FloatingMessage {
   tone: 'normal' | 'combo' | 'gold';
 }
 
+export type GoalType = 'lines' | 'score' | 'gold' | 'fruit' | 'combo';
+
+export type BoardPattern =
+  | 'scatter'
+  | 'cross'
+  | 'corners'
+  | 'ring'
+  | 'checker'
+  | 'diagonals'
+  | 'twins';
+
+export interface WorldDef {
+  id: number;
+  name: string;
+  startLevel: number;
+  endLevel: number;
+  accent: string;
+  tint: string;
+  subtitle: string;
+}
+
 export interface LevelConfig {
   level: number;
+  worldId: number;
+  worldName: string;
   titlePl: string;
-  goalType: 'lines' | 'score' | 'gold';
+  goalType: GoalType;
   target: number;
+  targetFruit?: FruitKind;
   descriptionPl: string;
   prefillCount: number;
   goldenOnBoard: number;
+  pattern: BoardPattern;
+  isMilestone: boolean;
+  coinReward: number;
+  threeStarMoves: number;
+}
+
+export type BuddyId = 'pip' | 'bee' | 'hedgehog' | 'bunny' | 'owl' | 'fox';
+
+export interface BuddyDef {
+  id: BuddyId;
+  name: string;
+  cost: number;
+  tagline: string;
+  bg: string;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  coinBonus: number;
+  target: number;
+  metric: 'lines' | 'gold' | 'level' | 'combo' | 'stars' | 'buddies';
 }
 
 export interface UndoSnapshot {
@@ -147,6 +195,8 @@ export interface UndoSnapshot {
   combo: number;
   linesCleared: number;
   goldCollected: number;
+  fruitCollected: Record<FruitKind, number>;
+  maxComboInRound: number;
   placementsCount: number;
   hintsLeft: number;
 }
@@ -157,4 +207,13 @@ export interface SavedProgress {
   totalLines: number;
   totalGold: number;
   soundEnabled: boolean;
+  coins: number;
+  levelStars: Record<number, number>;
+  unlockedBuddies: BuddyId[];
+  activeBuddy: BuddyId;
+  hammerCharges: number;
+  shuffleCharges: number;
+  lastDailyClaim: string;
+  maxComboEver: number;
+  unlockedAchievements: string[];
 }

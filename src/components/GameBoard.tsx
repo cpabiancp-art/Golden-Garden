@@ -5,6 +5,7 @@ import {
   CellCoord,
   FloatingMessage,
   FRUIT_STYLES,
+  FruitKind,
   HintMove,
   Piece,
 } from '../game/types';
@@ -28,6 +29,8 @@ interface GameBoardProps {
   floatingMessages: FloatingMessage[];
   particleBurst: ParticleBurst | null;
   nudging: boolean;
+  hammerMode?: boolean;
+  targetFruit?: FruitKind;
   onCellClick: (r: number, c: number) => void;
   onCellHover: (r: number, c: number) => void;
   onBoardLeave: () => void;
@@ -58,6 +61,8 @@ export function GameBoard({
   floatingMessages,
   particleBurst,
   nudging,
+  hammerMode = false,
+  targetFruit,
   onCellClick,
   onCellHover,
   onBoardLeave,
@@ -285,9 +290,11 @@ export function GameBoard({
                     } ${
                       isClearing
                         ? 'animate-line-clear'
-                        : isWillClear
-                          ? 'ring-2 ring-[#ffe380] brightness-110'
-                          : 'animate-pop-in'
+                        : hammerMode
+                          ? 'ring-[3px] ring-[#ffe066] brightness-110 animate-gentle-pulse'
+                          : isWillClear
+                            ? 'ring-2 ring-[#ffe380] brightness-110'
+                            : 'animate-pop-in'
                     }`}
                     style={{
                       backgroundColor: fruitStyle.bg,
@@ -299,6 +306,12 @@ export function GameBoard({
                       color={fruitStyle.glyph}
                       className="w-[56%] h-[56%]"
                     />
+                    {!hammerMode && targetFruit && cell.kind === targetFruit && (
+                      <span
+                        className="absolute top-1 right-1 w-2 h-2 rounded-full bg-white shadow-sm"
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
                 )}
 

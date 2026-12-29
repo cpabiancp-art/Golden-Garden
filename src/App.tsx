@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOARD_SIZE,
   BoardGrid,
+  BuddyId,
   CellCoord,
   FloatingMessage,
   FRUIT_STYLES,
+  FruitKind,
   GameMode,
   GameScreen,
   HintMove,
   LevelConfig,
+  MAX_LEVEL,
   Piece,
   SavedProgress,
   UndoSnapshot,
@@ -26,16 +29,26 @@ import {
   hasAnyValidMove,
 } from './game/pieces';
 import {
+  ACHIEVEMENTS,
+  BUDDIES,
+  buildLevelBoard,
+  POWERUP_COSTS,
+} from './game/worlds';
+import {
+  playCoinSound,
+  playGiftSound,
+  playHammerSound,
   playHintSound,
   playLevelUpSound,
   playLineClearSound,
   playPickupSound,
   playPlaceSound,
+  playShuffleSound,
   playSoftErrorSound,
   playUndoSound,
   setSoundEnabled,
 } from './game/audio';
-import { loadProgress, saveProgress } from './game/storage';
+import { getTodayKey, loadProgress, saveProgress } from './game/storage';
 import {
   hideBottomBanner,
   initializeAds,
@@ -46,13 +59,21 @@ import {
 import { TitleScreen } from './components/TitleScreen';
 import { GameBoard, ParticleBurst } from './components/GameBoard';
 import { PiecePreview } from './components/PiecePreview';
+import { BuddyIcon } from './components/BuddyIcon';
+import { LevelMapModal } from './components/LevelMapModal';
+import { RewardsModal } from './components/RewardsModal';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { AdPreviewModal } from './components/AdPreviewModal';
 import {
   ArrowRight,
+  Coins,
+  Crown,
+  Hammer,
   Home,
   Lightbulb,
+  Map,
   PlayCircle,
+  RefreshCw,
   RotateCcw,
   Star,
   Trophy,
@@ -87,6 +108,18 @@ const MULTI_LINE_PRAISES: Record<number, string> = {
   4: 'Incredible Clear!',
 };
 
+function createEmptyFruitCounts(): Record<FruitKind, number> {
+  return {
+    apple: 0,
+    lemon: 0,
+    leaf: 0,
+    berry: 0,
+    plum: 0,
+    orange: 0,
+    gold: 0,
+  };
+}
+
 function getAnchorForCenter(
   piece: Piece,
   centerR: number,
@@ -108,6 +141,8 @@ function getGoalProgressText(
   score: number,
   linesCleared: number,
   goldCollected: number,
+  fruitCollected: Record<FruitKind, number>,
+  maxComboInRound: number,
 ): { current: number; target: number; label: string; pct: number } {
   if (config.goalType === 'lines') {
     const current = Math.min(config.target, linesCleared);
@@ -123,7 +158,26 @@ function getGoalProgressText(
     return {
       current,
       target: config.target,
-      label: `${current} / ${config.target} golden apples`,
+      label: `${current} / ${config.target} gold`,
+      pct: Math.min(100, Math.round((current / config.target) * 100)),
+    };
+  }
+  if (config.goalType === 'fruit' && config.targetFruit) {
+    const current = Math.min(config.target, fruitCollected[config.targetFruit] ?? 0);
+    const name = FRUIT_STYLES[config.targetFruit].namePl;
+    return {
+      current,
+      target: config.target,
+      label: `${current} / ${config.target} ${name}s`,
+      pct: Math.min(100, Math.round((current / config.target) * 100)),
+    };
+  }
+  if (config.goalType === 'combo') {
+    const current = Math.min(config.target, maxComboInRound);
+    return {
+      current,
+      target: config.target,
+      label: `Streak ×${current} / ×${config.target}`,
       pct: Math.min(100, Math.round((current / config.target) * 100)),
     };
   }
@@ -136,6 +190,24 @@ function getGoalProgressText(
   };
 }
 
+function isGoalReached(
+  config: LevelConfig,
+  score: number,
+  linesCleared: number,
+  goldCollected: number,
+  fruitCollected: Record<FruitKind, number>,
+  maxComboInRound: number,
+): boolean {
+  if (config.goalType === 'lines') return linesCleared >= config.target;
+  if (config.goalType === 'score') return score >= config.target;
+  if (config.goalType === 'gold') return goldCollected >= config.target;
+  if (config.goalType === 'fruit' && config.targetFruit) {
+    return (fruitCollected[config.targetFruit] ?? 0) >= config.target;
+  }
+  if (config.goalType === 'combo') return maxComboInRound >= config.target;
+  return false;
+}
+
 export default function App() {
   const [progress, setProgress] = useState<SavedProgress>(() => {
     const loaded = loadProgress();
@@ -144,19 +216,26 @@ export default function App() {
   });
 
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
-  const [mode, setMode] = useState<GameMode>('classic');
+  const [mode, setMode] = useState<GameMode>('levels');
   const [currentLevel, setCurrentLevel] = useState<number>(progress.highestLevel);
 
   const [board, setBoard] = useState<BoardGrid>(() => createEmptyBoard());
   const [tray, setTray] = useState<(Piece | null)[]>([]);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
+  const [maxComboInRound, setMaxComboInRound] = useState(0);
   const [linesCleared, setLinesCleared] = useState(0);
   const [goldCollected, setGoldCollected] = useState(0);
+  const [fruitCollected, setFruitCollected] = useState<Record<FruitKind, number>>(
+    createEmptyFruitCounts,
+  );
   const [placementsCount, setPlacementsCount] = useState(0);
   const [hintsLeft, setHintsLeft] = useState(3);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [earnedStars, setEarnedStars] = useState(0);
+  const [earnedCoinsOnWin, setEarnedCoinsOnWin] = useState(0);
+  const [newBadgeTitle, setNewBadgeTitle] = useState<string | null>(null);
 
   const [selectedPieceIndex, setSelectedPieceIndex] = useState<number | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -169,9 +248,13 @@ export default function App() {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [isBusyClearing, setIsBusyClearing] = useState(false);
   const [boardPixelSize, setBoardPixelSize] = useState(380);
+  const [hammerMode, setHammerMode] = useState(false);
+
   const [reviveUsed, setReviveUsed] = useState(false);
   const [bannerActive, setBannerActive] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showLevelMap, setShowLevelMap] = useState(false);
+  const [showRewards, setShowRewards] = useState(false);
   const [pendingAdReward, setPendingAdReward] = useState<'hints' | 'revive' | null>(null);
   const [isLoadingAd, setIsLoadingAd] = useState(false);
 
@@ -188,6 +271,8 @@ export default function App() {
     [currentLevel, mode],
   );
 
+  const dailyReady = progress.lastDailyClaim !== getTodayKey();
+
   // Initialize AdMob SDK once on startup (no-op on web preview)
   useEffect(() => {
     initializeAds().catch(() => {});
@@ -196,7 +281,7 @@ export default function App() {
   // Show bottom adaptive banner strictly during active gameplay on native Android/iOS
   useEffect(() => {
     let active = true;
-    if (screen === 'PLAYING') {
+    if (screen === 'PLAYING' && !showLevelMap && !showRewards) {
       showBottomBanner()
         .then((shown) => {
           if (active) setBannerActive(shown);
@@ -209,9 +294,9 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [screen]);
+  }, [screen, showLevelMap, showRewards]);
 
-  // Clean up any scheduled timers on unmount
+  // Clean up scheduled timers on unmount
   useEffect(() => {
     return () => {
       timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -233,7 +318,6 @@ export default function App() {
     timersRef.current = [];
   }, []);
 
-  // Measure board size so floating dragged pieces match exact board cell scale!
   useEffect(() => {
     if (screen === 'TITLE_MENU') return;
     const updateSize = () => {
@@ -250,10 +334,56 @@ export default function App() {
   const updateProgress = useCallback(
     (updater: (prev: SavedProgress) => SavedProgress) => {
       setProgress((prev) => {
-        const next = updater(prev);
-        saveProgress(next);
-        setSoundEnabled(next.soundEnabled);
-        return next;
+        const nextBase = updater(prev);
+
+        // Automatically award any newly unlocked achievements + bonus coins!
+        const totalStars = Object.values(nextBase.levelStars).reduce(
+          (sum, s) => sum + s,
+          0,
+        );
+        const already = new Set(nextBase.unlockedAchievements);
+        let bonusCoins = 0;
+        let firstNewTitle: string | null = null;
+        const nextAchievements = [...nextBase.unlockedAchievements];
+
+        for (const ach of ACHIEVEMENTS) {
+          if (already.has(ach.id)) continue;
+          const val =
+            ach.metric === 'lines'
+              ? nextBase.totalLines
+              : ach.metric === 'gold'
+                ? nextBase.totalGold
+                : ach.metric === 'level'
+                  ? nextBase.highestLevel
+                  : ach.metric === 'combo'
+                    ? nextBase.maxComboEver
+                    : ach.metric === 'stars'
+                      ? totalStars
+                      : nextBase.unlockedBuddies.length;
+          if (val >= ach.target) {
+            nextAchievements.push(ach.id);
+            bonusCoins += ach.coinBonus;
+            if (!firstNewTitle) firstNewTitle = `${ach.title} (+${ach.coinBonus} coins)`;
+          }
+        }
+
+        const finalNext =
+          bonusCoins > 0
+            ? {
+                ...nextBase,
+                coins: nextBase.coins + bonusCoins,
+                unlockedAchievements: nextAchievements,
+              }
+            : nextBase;
+
+        saveProgress(finalNext);
+        setSoundEnabled(finalNext.soundEnabled);
+
+        if (firstNewTitle) {
+          setNewBadgeTitle(firstNewTitle);
+          window.setTimeout(() => setNewBadgeTitle(null), 3200);
+        }
+        return finalNext;
       });
     },
     [],
@@ -265,6 +395,17 @@ export default function App() {
       soundEnabled: !prev.soundEnabled,
     }));
   }, [updateProgress]);
+
+  const handleClaimDaily = useCallback(() => {
+    if (!dailyReady) return;
+    playGiftSound();
+    setHintsLeft((h) => h + 2);
+    updateProgress((prev) => ({
+      ...prev,
+      coins: prev.coins + 50,
+      lastDailyClaim: getTodayKey(),
+    }));
+  }, [dailyReady, updateProgress]);
 
   const pushFloatingMessage = useCallback(
     (
@@ -289,11 +430,14 @@ export default function App() {
   const startGame = useCallback(
     (targetMode: GameMode, levelNumber?: number) => {
       clearScheduledTimers();
-      const lvl = levelNumber ?? progress.highestLevel;
+      const lvl = Math.max(
+        1,
+        Math.min(MAX_LEVEL, levelNumber ?? progress.highestLevel),
+      );
       const cfg = targetMode === 'levels' ? getLevelConfig(lvl) : null;
 
       const freshBoard = cfg
-        ? createSeededBoard(cfg.prefillCount, cfg.goldenOnBoard)
+        ? buildLevelBoard(cfg)
         : createSeededBoard(6, 1);
       const freshTray = generateSmartTray(freshBoard, 0, false);
 
@@ -303,12 +447,16 @@ export default function App() {
       setTray(freshTray);
       setScore(0);
       setCombo(0);
+      setMaxComboInRound(0);
       setLinesCleared(0);
       setGoldCollected(0);
+      setFruitCollected(createEmptyFruitCounts());
       setPlacementsCount(0);
-      setHintsLeft(3);
+      setHintsLeft((prev) => Math.max(3, Math.min(5, prev)));
       setUndoSnapshot(null);
       setIsNewRecord(false);
+      setEarnedStars(0);
+      setEarnedCoinsOnWin(0);
       setSelectedPieceIndex(null);
       setDragState(null);
       setPreviewPos(null);
@@ -317,11 +465,66 @@ export default function App() {
       setFloatingMessages([]);
       setConfirmRestart(false);
       setIsBusyClearing(false);
+      setHammerMode(false);
       setReviveUsed(false);
       setPendingAdReward(null);
+      setShowLevelMap(false);
       setScreen('PLAYING');
     },
     [clearScheduledTimers, progress.highestLevel],
+  );
+
+  const handleLevelWin = useCallback(
+    (
+      cfg: LevelConfig,
+      finalPlacements: number,
+      finalScore: number,
+      finalLines: number,
+      finalGold: number,
+      finalCombo: number,
+    ) => {
+      playLevelUpSound();
+      const stars =
+        finalPlacements <= cfg.threeStarMoves
+          ? 3
+          : finalPlacements <= cfg.threeStarMoves + 7
+            ? 2
+            : 1;
+      const prevStars = progress.levelStars[cfg.level] ?? 0;
+      const reward = prevStars === 0 ? cfg.coinReward : Math.round(cfg.coinReward * 0.45);
+
+      setEarnedStars(stars);
+      setEarnedCoinsOnWin(reward);
+
+      updateProgress((prev) => ({
+        ...prev,
+        bestScore: Math.max(prev.bestScore, finalScore),
+        highestLevel: Math.min(
+          MAX_LEVEL,
+          Math.max(prev.highestLevel, cfg.level + 1),
+        ),
+        coins: prev.coins + reward,
+        maxComboEver: Math.max(prev.maxComboEver, finalCombo),
+        levelStars: {
+          ...prev.levelStars,
+          [cfg.level]: Math.max(prev.levelStars[cfg.level] ?? 0, stars),
+        },
+      }));
+
+      // Celebratory confetti burst across the board center
+      const confetti: { r: number; c: number; color: string; isGolden?: boolean }[] = [];
+      for (let i = 0; i < 12; i++) {
+        confetti.push({
+          r: 1 + (i % 6),
+          c: 1 + ((i * 2) % 6),
+          color: ['#FFD859', '#56BA80', '#F26464', '#5A9BE0', '#F59342'][i % 5],
+          isGolden: true,
+        });
+      }
+      setParticleBurst({ id: burstCounterRef.current++, cells: confetti });
+      scheduleTimeout(() => setScreen('LEVEL_COMPLETE'), 340);
+    },
+    [goldCollected, linesCleared, progress.levelStars, scheduleTimeout, updateProgress],
   );
 
   const activePieceIndex = dragState ? dragState.pieceIndex : selectedPieceIndex;
@@ -331,21 +534,26 @@ export default function App() {
   const boardCellSize = useMemo(() => {
     const gap = 6;
     const innerPad = 14;
-    return Math.max(24, (boardPixelSize - innerPad - gap * (BOARD_SIZE - 1)) / BOARD_SIZE);
+    return Math.max(
+      24,
+      (boardPixelSize - innerPad - gap * (BOARD_SIZE - 1)) / BOARD_SIZE,
+    );
   }, [boardPixelSize]);
 
-  // Compute which tray pieces can fit right now for gentle visual dimming
   const pieceCanFit = useMemo(
     () => tray.map((p) => (p ? canPieceFitAnywhere(board, p) : false)),
     [board, tray],
   );
 
-  // Convert pointer screen coords to board anchor position
   const getPreviewFromPointer = useCallback(
-    (piece: Piece, clientX: number, clientY: number, pointerType: string): CellCoord | null => {
+    (
+      piece: Piece,
+      clientX: number,
+      clientY: number,
+      pointerType: string,
+    ): CellCoord | null => {
       if (!boardRef.current) return null;
       const rect = boardRef.current.getBoundingClientRect();
-      // Lift dragged piece slightly above finger on touchscreens for full visibility
       const liftY = pointerType === 'touch' ? 70 : 12;
       const adjustedY = clientY - liftY;
 
@@ -378,25 +586,25 @@ export default function App() {
         return false;
       }
 
-      // Save undo snapshot before mutating anything
-      const snapshot: UndoSnapshot = {
+      setUndoSnapshot({
         board: cloneBoard(board),
         tray: tray.map((p) => (p ? { ...p } : null)),
         score,
         combo,
         linesCleared,
         goldCollected,
+        fruitCollected: { ...fruitCollected },
+        maxComboInRound,
         placementsCount,
         hintsLeft,
-      };
-      setUndoSnapshot(snapshot);
+      });
       setConfirmRestart(false);
       setHint(null);
+      setHammerMode(false);
       setSelectedPieceIndex(null);
       setDragState(null);
       setPreviewPos(null);
 
-      // Build board with the placed piece
       const nextBoard = cloneBoard(board);
       const now = Date.now();
       piece.cells.forEach((cell, idx) => {
@@ -414,8 +622,6 @@ export default function App() {
       const nextPlacements = placementsCount + 1;
       const placedCenterX = ((startC + piece.cols / 2) / BOARD_SIZE) * 100;
       const placedCenterY = ((startR + piece.rows / 2) / BOARD_SIZE) * 100;
-
-      // Placement base points
       const basePoints = piece.cells.length * 2;
 
       if (totalNewLines === 0) {
@@ -428,7 +634,7 @@ export default function App() {
 
         let updatedTray = nextTray;
         if (nextTray.every((p) => p === null)) {
-          const forceGold = nextPlacements % 12 === 0;
+          const forceGold = nextPlacements % 10 === 0;
           updatedTray = generateSmartTray(nextBoard, newScore, forceGold);
         }
         setTray(updatedTray);
@@ -438,29 +644,41 @@ export default function App() {
           updateProgress((prev) => ({ ...prev, bestScore: newScore }));
         }
 
-        // Check level win (score goal)
-        if (levelConfig && levelConfig.goalType === 'score' && newScore >= levelConfig.target) {
-          playLevelUpSound();
-          updateProgress((prev) => ({
-            ...prev,
-            highestLevel: Math.max(prev.highestLevel, currentLevel + 1),
-          }));
-          scheduleTimeout(() => setScreen('LEVEL_COMPLETE'), 380);
+        if (
+          levelConfig &&
+          isGoalReached(
+            levelConfig,
+            newScore,
+            linesCleared,
+            goldCollected,
+            fruitCollected,
+            maxComboInRound,
+          )
+        ) {
+          handleLevelWin(
+            levelConfig,
+            nextPlacements,
+            newScore,
+            linesCleared,
+            goldCollected,
+            maxComboInRound,
+          );
           return true;
         }
 
-        // Check game over
         if (!hasAnyValidMove(nextBoard, updatedTray)) {
           scheduleTimeout(() => setScreen('GAME_OVER'), 420);
         }
         return true;
       }
 
-      // Lines cleared! Trigger celebratory pop sequence
+      // Lines cleared!
       const nextCombo = combo + 1;
+      const nextMaxCombo = Math.max(maxComboInRound, nextCombo);
       const clearedSet = new Set<string>();
       const burstCells: { r: number; c: number; color: string; isGolden?: boolean }[] = [];
       let goldenHits = 0;
+      const nextFruitCounts = { ...fruitCollected };
 
       rows.forEach((r) => {
         for (let c = 0; c < BOARD_SIZE; c++) clearedSet.add(`${r},${c}`);
@@ -473,6 +691,7 @@ export default function App() {
         const [r, c] = key.split(',').map(Number);
         const cell = nextBoard[r][c];
         if (cell) {
+          nextFruitCounts[cell.kind] = (nextFruitCounts[cell.kind] ?? 0) + 1;
           if (cell.isGolden) goldenHits += 1;
           const style = cell.isGolden ? FRUIT_STYLES.gold : FRUIT_STYLES[cell.kind];
           burstCells.push({
@@ -488,7 +707,9 @@ export default function App() {
       const multiBonus = totalNewLines > 1 ? (totalNewLines - 1) * 15 : 0;
       const comboMultiplier = Math.min(4, nextCombo);
       const goldenBonus = goldenHits * 30;
-      const gained = basePoints + (linePoints + multiBonus) * comboMultiplier + goldenBonus;
+      const gained =
+        basePoints + (linePoints + multiBonus) * comboMultiplier + goldenBonus;
+      const coinsGained = goldenHits * 2 + (totalNewLines >= 2 ? 3 : 1);
 
       const newScore = score + gained;
       const newLines = linesCleared + totalNewLines;
@@ -502,7 +723,6 @@ export default function App() {
       setParticleBurst({ id: burstCounterRef.current++, cells: burstCells });
       playLineClearSound(nextCombo, goldenHits > 0);
 
-      // Build joyful floating message
       const headline =
         goldenHits > 0
           ? 'Golden Apple!'
@@ -510,7 +730,7 @@ export default function App() {
             COMBO_PRAISES[Math.min(COMBO_PRAISES.length - 1, nextCombo - 1)];
       const subParts = [`+${gained} pts`];
       if (nextCombo >= 2) subParts.push(`Streak ×${nextCombo}`);
-      if (goldenHits > 0) subParts.push(`+${goldenBonus} bonus`);
+      subParts.push(`+${coinsGained} coin${coinsGained > 1 ? 's' : ''}`);
 
       pushFloatingMessage(
         headline,
@@ -534,7 +754,7 @@ export default function App() {
           updatedTray = generateSmartTray(cleaned, newScore, goldenHits > 0);
         }
 
-        // Occasionally bless a golden apple onto the board in levels mode if goal needs gold
+        // Keep at least one golden apple on the board during gold-goal levels
         if (levelConfig && levelConfig.goalType === 'gold') {
           let goldOnBoard = 0;
           for (let r = 0; r < BOARD_SIZE; r++) {
@@ -561,40 +781,46 @@ export default function App() {
         setTray(updatedTray);
         setScore(newScore);
         setCombo(nextCombo);
+        setMaxComboInRound(nextMaxCombo);
         setLinesCleared(newLines);
         setGoldCollected(newGold);
+        setFruitCollected(nextFruitCounts);
         setPlacementsCount(nextPlacements);
         setHintsLeft(nextHints);
         setIsBusyClearing(false);
 
-        // Save persistent records
-        const beatRecord = newScore > progress.bestScore;
-        if (beatRecord) setIsNewRecord(true);
+        if (newScore > progress.bestScore) setIsNewRecord(true);
         updateProgress((prev) => ({
           ...prev,
           bestScore: Math.max(prev.bestScore, newScore),
           totalLines: prev.totalLines + totalNewLines,
           totalGold: prev.totalGold + goldenHits,
+          coins: prev.coins + coinsGained,
+          maxComboEver: Math.max(prev.maxComboEver, nextMaxCombo),
         }));
 
-        // Check level completion
-        if (levelConfig) {
-          const won =
-            (levelConfig.goalType === 'lines' && newLines >= levelConfig.target) ||
-            (levelConfig.goalType === 'score' && newScore >= levelConfig.target) ||
-            (levelConfig.goalType === 'gold' && newGold >= levelConfig.target);
-          if (won) {
-            playLevelUpSound();
-            updateProgress((prev) => ({
-              ...prev,
-              highestLevel: Math.max(prev.highestLevel, currentLevel + 1),
-            }));
-            scheduleTimeout(() => setScreen('LEVEL_COMPLETE'), 260);
-            return;
-          }
+        if (
+          levelConfig &&
+          isGoalReached(
+            levelConfig,
+            newScore,
+            newLines,
+            newGold,
+            nextFruitCounts,
+            nextMaxCombo,
+          )
+        ) {
+          handleLevelWin(
+            levelConfig,
+            nextPlacements,
+            newScore,
+            newLines,
+            newGold,
+            nextMaxCombo,
+          );
+          return;
         }
 
-        // Check game over
         if (!hasAnyValidMove(cleaned, updatedTray)) {
           scheduleTimeout(() => setScreen('GAME_OVER'), 360);
         }
@@ -605,12 +831,14 @@ export default function App() {
     [
       board,
       combo,
-      currentLevel,
+      fruitCollected,
       goldCollected,
+      handleLevelWin,
       hintsLeft,
       isBusyClearing,
       levelConfig,
       linesCleared,
+      maxComboInRound,
       placementsCount,
       progress.bestScore,
       pushFloatingMessage,
@@ -622,7 +850,7 @@ export default function App() {
     ],
   );
 
-  // Global pointer tracking for smooth drag-and-drop on mouse, trackpad, and touch
+  // Smooth drag-and-drop pointer tracking
   const isDragging = dragState !== null;
   const boardRefValue = useRef(board);
   const placePieceAtRef = useRef(placePieceAt);
@@ -671,11 +899,9 @@ export default function App() {
           placePieceAtRef.current(current.pieceIndex, pos.r, pos.c);
           return;
         }
-        // Dropped outside board -> keep selected for convenient tap-to-place!
         setDragState(null);
         setPreviewPos(null);
       } else {
-        // Short tap -> toggle selection cleanly
         setDragState(null);
         setPreviewPos(null);
         setSelectedPieceIndex((prev) =>
@@ -707,6 +933,7 @@ export default function App() {
     const piece = tray[index];
     if (!piece) return;
     e.preventDefault();
+    setHammerMode(false);
     playPickupSound();
     setSelectedPieceIndex(index);
     setDragState({
@@ -724,16 +951,78 @@ export default function App() {
 
   const handleCellHover = useCallback(
     (r: number, c: number) => {
-      if (dragState || selectedPieceIndex === null) return;
+      if (dragState || hammerMode || selectedPieceIndex === null) return;
       const piece = tray[selectedPieceIndex];
       if (!piece) return;
       setPreviewPos(getAnchorForCenter(piece, r, c));
     },
-    [dragState, selectedPieceIndex, tray],
+    [dragState, hammerMode, selectedPieceIndex, tray],
   );
 
   const handleCellClick = useCallback(
     (r: number, c: number) => {
+      // Pop Hammer action: pop any single occupied tile!
+      if (hammerMode) {
+        const targetCell = board[r][c];
+        if (!targetCell) {
+          playSoftErrorSound();
+          return;
+        }
+        const nextBoard = cloneBoard(board);
+        nextBoard[r][c] = null;
+        const style = targetCell.isGolden
+          ? FRUIT_STYLES.gold
+          : FRUIT_STYLES[targetCell.kind];
+        const nextFruitCounts = { ...fruitCollected };
+        nextFruitCounts[targetCell.kind] =
+          (nextFruitCounts[targetCell.kind] ?? 0) + 1;
+        const newGold = goldCollected + (targetCell.isGolden ? 1 : 0);
+
+        setBoard(nextBoard);
+        setFruitCollected(nextFruitCounts);
+        setGoldCollected(newGold);
+        setHammerMode(false);
+        setParticleBurst({
+          id: burstCounterRef.current++,
+          cells: [{ r, c, color: style.particle, isGolden: true }],
+        });
+        playHammerSound();
+        pushFloatingMessage(
+          'Pop!',
+          ((c + 0.5) / BOARD_SIZE) * 100,
+          Math.max(20, ((r + 0.5) / BOARD_SIZE) * 100),
+          'gold',
+        );
+
+        updateProgress((prev) => ({
+          ...prev,
+          hammerCharges: Math.max(0, prev.hammerCharges - 1),
+          totalGold: prev.totalGold + (targetCell.isGolden ? 1 : 0),
+        }));
+
+        if (
+          levelConfig &&
+          isGoalReached(
+            levelConfig,
+            score,
+            linesCleared,
+            newGold,
+            nextFruitCounts,
+            maxComboInRound,
+          )
+        ) {
+          handleLevelWin(
+            levelConfig,
+            placementsCount,
+            score,
+            linesCleared,
+            newGold,
+            maxComboInRound,
+          );
+        }
+        return;
+      }
+
       if (dragState || selectedPieceIndex === null) return;
       const piece = tray[selectedPieceIndex];
       if (!piece) return;
@@ -741,7 +1030,6 @@ export default function App() {
       if (canPlacePiece(board, piece, target.r, target.c)) {
         placePieceAt(selectedPieceIndex, target.r, target.c);
       } else {
-        // Fallback: try centering directly on tapped cell
         const direct = getAnchorForCenter(piece, r, c);
         if (canPlacePiece(board, piece, direct.r, direct.c)) {
           placePieceAt(selectedPieceIndex, direct.r, direct.c);
@@ -750,7 +1038,25 @@ export default function App() {
         }
       }
     },
-    [board, dragState, placePieceAt, previewPos, selectedPieceIndex, tray],
+    [
+      board,
+      dragState,
+      fruitCollected,
+      goldCollected,
+      hammerMode,
+      handleLevelWin,
+      levelConfig,
+      linesCleared,
+      maxComboInRound,
+      placementsCount,
+      placePieceAt,
+      previewPos,
+      pushFloatingMessage,
+      score,
+      selectedPieceIndex,
+      tray,
+      updateProgress,
+    ],
   );
 
   const handleUndo = () => {
@@ -762,13 +1068,75 @@ export default function App() {
     setCombo(undoSnapshot.combo);
     setLinesCleared(undoSnapshot.linesCleared);
     setGoldCollected(undoSnapshot.goldCollected);
+    setFruitCollected(undoSnapshot.fruitCollected);
+    setMaxComboInRound(undoSnapshot.maxComboInRound);
     setPlacementsCount(undoSnapshot.placementsCount);
     setHintsLeft(undoSnapshot.hintsLeft);
     setUndoSnapshot(null);
     setSelectedPieceIndex(null);
     setPreviewPos(null);
     setHint(null);
+    setHammerMode(false);
     setConfirmRestart(false);
+  };
+
+  const handleToggleHammer = () => {
+    if (isBusyClearing || screen !== 'PLAYING') return;
+    if (hammerMode) {
+      setHammerMode(false);
+      return;
+    }
+    const hasTile = board.some((row) => row.some(Boolean));
+    if (!hasTile) {
+      playSoftErrorSound();
+      return;
+    }
+    if (progress.hammerCharges > 0) {
+      setHammerMode(true);
+      setSelectedPieceIndex(null);
+      setPreviewPos(null);
+      pushFloatingMessage('Tap any fruit to pop!', 50, 16, 'gold');
+    } else if (progress.coins >= POWERUP_COSTS.hammer) {
+      playCoinSound();
+      updateProgress((prev) => ({
+        ...prev,
+        coins: prev.coins - POWERUP_COSTS.hammer,
+        hammerCharges: prev.hammerCharges + 1,
+      }));
+      setHammerMode(true);
+      setSelectedPieceIndex(null);
+      setPreviewPos(null);
+      pushFloatingMessage('Tap any fruit to pop!', 50, 16, 'gold');
+    } else {
+      setShowRewards(true);
+    }
+  };
+
+  const handleShuffleTray = () => {
+    if (isBusyClearing || screen !== 'PLAYING') return;
+    if (progress.shuffleCharges > 0) {
+      updateProgress((prev) => ({
+        ...prev,
+        shuffleCharges: Math.max(0, prev.shuffleCharges - 1),
+      }));
+    } else if (progress.coins >= POWERUP_COSTS.shuffle) {
+      playCoinSound();
+      updateProgress((prev) => ({
+        ...prev,
+        coins: prev.coins - POWERUP_COSTS.shuffle,
+      }));
+    } else {
+      setShowRewards(true);
+      return;
+    }
+    playShuffleSound();
+    const freshTray = generateSmartTray(board, score, true);
+    setTray(freshTray);
+    setSelectedPieceIndex(null);
+    setPreviewPos(null);
+    setHint(null);
+    setHammerMode(false);
+    pushFloatingMessage('Fresh Basket!', 50, 50, 'combo');
   };
 
   const grantHintRefill = useCallback(() => {
@@ -781,7 +1149,6 @@ export default function App() {
     const nextBoard = cloneBoard(board);
     const clearedSet = new Set<string>();
 
-    // Clear the 2 fullest rows + central cross so plenty of room opens up
     const rowCounts = nextBoard.map((row, r) => ({
       r,
       count: row.filter(Boolean).length,
@@ -818,6 +1185,7 @@ export default function App() {
     setSelectedPieceIndex(null);
     setPreviewPos(null);
     setHint(null);
+    setHammerMode(false);
     setScreen('PLAYING');
     setParticleBurst({ id: burstCounterRef.current++, cells: burstCells });
     playLineClearSound(3, true);
@@ -848,6 +1216,7 @@ export default function App() {
 
   const handleHint = () => {
     if (isBusyClearing || screen !== 'PLAYING') return;
+    setHammerMode(false);
     if (hintsLeft <= 0) {
       requestRewardedAd('hints');
       return;
@@ -879,13 +1248,50 @@ export default function App() {
     startGame(mode, currentLevel);
   };
 
-  // Keyboard accessibility: Escape cancels piece selection
+  const handleBuyBuddy = (id: BuddyId) => {
+    const def = BUDDIES.find((b) => b.id === id);
+    if (!def || progress.unlockedBuddies.includes(id)) return;
+    if (progress.coins < def.cost) return;
+    playGiftSound();
+    updateProgress((prev) => ({
+      ...prev,
+      coins: prev.coins - def.cost,
+      unlockedBuddies: [...prev.unlockedBuddies, id],
+      activeBuddy: id,
+    }));
+  };
+
+  const handleSelectBuddy = (id: BuddyId) => {
+    if (!progress.unlockedBuddies.includes(id)) return;
+    playPickupSound();
+    updateProgress((prev) => ({
+      ...prev,
+      activeBuddy: id,
+    }));
+  };
+
+  const handleBuyPowerup = (kind: 'hammer' | 'shuffle') => {
+    const cost = POWERUP_COSTS[kind];
+    if (progress.coins < cost) return;
+    playCoinSound();
+    updateProgress((prev) => ({
+      ...prev,
+      coins: prev.coins - cost,
+      hammerCharges: kind === 'hammer' ? prev.hammerCharges + 1 : prev.hammerCharges,
+      shuffleCharges: kind === 'shuffle' ? prev.shuffleCharges + 1 : prev.shuffleCharges,
+    }));
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedPieceIndex(null);
         setPreviewPos(null);
         setDragState(null);
+        setHammerMode(false);
+        setShowLevelMap(false);
+        setShowRewards(false);
+        setShowPrivacy(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -897,10 +1303,31 @@ export default function App() {
       <>
         <TitleScreen
           progress={progress}
-          onStart={(selectedMode) => startGame(selectedMode)}
+          dailyReady={dailyReady}
+          onStart={(selectedMode, lvl) => startGame(selectedMode, lvl)}
           onToggleSound={toggleSound}
           onOpenPrivacy={() => setShowPrivacy(true)}
+          onOpenLevelMap={() => setShowLevelMap(true)}
+          onOpenRewards={() => setShowRewards(true)}
+          onClaimDaily={handleClaimDaily}
         />
+        {showLevelMap && (
+          <LevelMapModal
+            progress={progress}
+            currentLevel={currentLevel}
+            onSelectLevel={(lvl) => startGame('levels', lvl)}
+            onClose={() => setShowLevelMap(false)}
+          />
+        )}
+        {showRewards && (
+          <RewardsModal
+            progress={progress}
+            onSelectBuddy={handleSelectBuddy}
+            onBuyBuddy={handleBuyBuddy}
+            onBuyPowerup={handleBuyPowerup}
+            onClose={() => setShowRewards(false)}
+          />
+        )}
         {showPrivacy && (
           <PrivacyPolicyModal onClose={() => setShowPrivacy(false)} />
         )}
@@ -909,7 +1336,14 @@ export default function App() {
   }
 
   const goalInfo = levelConfig
-    ? getGoalProgressText(levelConfig, score, linesCleared, goldCollected)
+    ? getGoalProgressText(
+        levelConfig,
+        score,
+        linesCleared,
+        goldCollected,
+        fruitCollected,
+        maxComboInRound,
+      )
     : null;
 
   const hintPiece = hint ? (tray[hint.pieceIndex] ?? null) : null;
@@ -920,44 +1354,74 @@ export default function App() {
         bannerActive ? 'pb-[60px]' : ''
       }`}
     >
-      {/* Clean top bar with single-line controls */}
-      <header className="w-full max-w-[680px] px-3 sm:px-5 pt-2.5 sm:pt-3.5 pb-1.5 flex items-center justify-between gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            clearScheduledTimers();
-            setScreen('TITLE_MENU');
-          }}
-          className="min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14] shadow-sm flex items-center gap-2 transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-          aria-label="Back to main menu"
-        >
-          <Home className="w-5 h-5 text-[#1f5c3f]" />
-          <span className="font-display font-bold text-lg hidden sm:inline">
-            Golden Orchard
-          </span>
-        </button>
+      {/* Achievement unlocked toast */}
+      {newBadgeTitle && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-[#fff3c4] border border-[#e3b845] shadow-lg text-[#5c3d00] font-bold text-sm flex items-center gap-2 animate-pop-in whitespace-nowrap">
+          <Trophy className="w-4 h-4 text-[#c48300]" />
+          <span>Trophy: {newBadgeTitle}</span>
+        </div>
+      )}
 
-        {/* Unboxed numeric score summary (Zero-Pill discipline) */}
-        <div className="px-4 py-1.5 rounded-2xl bg-[#fbf8f1]/95 shadow-sm flex items-center gap-3 sm:gap-4 tabular-nums">
+      {/* Clean single-row top bar */}
+      <header className="w-full max-w-[680px] px-2.5 sm:px-5 pt-2 sm:pt-3 pb-1 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              clearScheduledTimers();
+              setScreen('TITLE_MENU');
+            }}
+            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14] shadow-sm flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+            aria-label="Back to main menu"
+          >
+            <Home className="w-5 h-5 text-[#1f5c3f]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRewards(true)}
+            aria-label="Open buddies and shop"
+            className="min-h-[44px] px-2 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] shadow-sm flex items-center gap-1 transition-transform active:scale-95 cursor-pointer"
+          >
+            <BuddyIcon id={progress.activeBuddy} className="w-8 h-8" />
+          </button>
+        </div>
+
+        {/* Unboxed numeric score, best, coins & streak */}
+        <div className="px-3 sm:px-4 py-1 rounded-2xl bg-[#fbf8f1]/95 shadow-sm flex items-center gap-2.5 sm:gap-3.5 tabular-nums">
           <div className="flex flex-col items-center leading-none">
-            <span className="text-[11px] font-medium text-[#6b5948]">Score</span>
-            <span className="text-xl sm:text-2xl font-bold text-[#1f5c3f]">
+            <span className="text-[10px] font-medium text-[#6b5948]">Score</span>
+            <span className="text-lg sm:text-xl font-bold text-[#1f5c3f]">
               {score}
             </span>
           </div>
-          <div className="w-px h-7 bg-[#dfd4bf]" aria-hidden="true" />
+          <div className="w-px h-6 bg-[#dfd4bf]" aria-hidden="true" />
           <div className="flex flex-col items-center leading-none">
-            <span className="text-[11px] font-medium text-[#6b5948]">Best</span>
-            <span className="text-xl sm:text-2xl font-bold text-[#241b14]">
+            <span className="text-[10px] font-medium text-[#6b5948]">Best</span>
+            <span className="text-lg sm:text-xl font-bold text-[#241b14]">
               {progress.bestScore}
             </span>
           </div>
+          <div className="w-px h-6 bg-[#dfd4bf]" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setShowRewards(true)}
+            className="flex flex-col items-center leading-none cursor-pointer"
+            aria-label="Coins balance — open shop"
+          >
+            <span className="text-[10px] font-medium text-[#8f5e00]">Coins</span>
+            <span className="text-lg sm:text-xl font-bold text-[#c48300] flex items-center gap-0.5">
+              <Coins className="w-3.5 h-3.5 text-[#e5a31d]" />
+              {progress.coins}
+            </span>
+          </button>
           {combo >= 2 && (
             <>
-              <div className="w-px h-7 bg-[#dfd4bf]" aria-hidden="true" />
+              <div className="w-px h-6 bg-[#dfd4bf]" aria-hidden="true" />
               <div className="flex flex-col items-center leading-none">
-                <span className="text-[11px] font-medium text-[#9e6900]">Streak</span>
-                <span className="text-xl sm:text-2xl font-bold text-[#b87b00]">
+                <span className="text-[10px] font-medium text-[#9e6900]">
+                  Streak
+                </span>
+                <span className="text-lg sm:text-xl font-bold text-[#b87b00]">
                   ×{combo}
                 </span>
               </div>
@@ -965,28 +1429,53 @@ export default function App() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={toggleSound}
-          aria-label={progress.soundEnabled ? 'Mute sound' : 'Turn sound on'}
-          className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14] shadow-sm flex items-center justify-center gap-1.5 text-sm font-semibold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          {progress.soundEnabled ? (
-            <Volume2 className="w-5 h-5 text-[#1f5c3f]" />
-          ) : (
-            <VolumeX className="w-5 h-5 text-[#7a6857]" />
-          )}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleRestartClick}
+            aria-label={confirmRestart ? 'Confirm restart' : 'Restart round'}
+            className={`min-h-[44px] min-w-[44px] px-2.5 rounded-xl shadow-sm flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+              confirmRestart
+                ? 'bg-[#c93b3b] text-white'
+                : 'bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14]'
+            }`}
+          >
+            <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={progress.soundEnabled ? 'Mute sound' : 'Turn sound on'}
+            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14] shadow-sm flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+          >
+            {progress.soundEnabled ? (
+              <Volume2 className="w-5 h-5 text-[#1f5c3f]" />
+            ) : (
+              <VolumeX className="w-5 h-5 text-[#7a6857]" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Main play column: centered cleanly inside 100dvh */}
-      <main className="flex-1 w-full max-w-[540px] px-3 sm:px-4 pb-3 flex flex-col items-center justify-center gap-2.5 sm:gap-3 min-h-0">
-        {/* Level goal strip (shown only in Levels mode) */}
+      <main className="flex-1 w-full max-w-[540px] px-3 sm:px-4 pb-2.5 flex flex-col items-center justify-center gap-2 sm:gap-2.5 min-h-0">
+        {/* Clickable level goal strip (opens 1,000-level map!) */}
         {levelConfig && goalInfo && (
-          <div className="w-full max-w-[min(92vw,calc(100dvh-290px),460px)] px-4 py-2 rounded-2xl bg-[#fbf8f1]/95 shadow-sm flex flex-col gap-1.5 shrink-0">
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-semibold text-[#241b14] truncate">
-                Level {levelConfig.level} · {levelConfig.titlePl}
+          <button
+            type="button"
+            onClick={() => setShowLevelMap(true)}
+            className="w-full max-w-[min(92vw,calc(100dvh-292px),460px)] px-3.5 py-2 rounded-2xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] shadow-sm flex flex-col gap-1 shrink-0 text-left transition-colors cursor-pointer"
+            aria-label="Open 1,000 levels map"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+              <span className="font-semibold text-[#241b14] truncate flex items-center gap-1.5">
+                {levelConfig.isMilestone && (
+                  <Crown className="w-3.5 h-3.5 text-[#d99710] shrink-0" />
+                )}
+                <span>
+                  Lv {levelConfig.level} · {levelConfig.titlePl}
+                </span>
+                <Map className="w-3.5 h-3.5 text-[#7a6857] shrink-0" />
               </span>
               <span className="font-bold text-[#1f5c3f] tabular-nums whitespace-nowrap shrink-0">
                 {goalInfo.label}
@@ -998,14 +1487,14 @@ export default function App() {
                 style={{ width: `${goalInfo.pct}%` }}
               />
             </div>
-          </div>
+          </button>
         )}
 
         {/* Proud 8×8 wooden game board */}
         <div
           className={`w-full shrink-0 ${
             levelConfig
-              ? 'max-w-[min(92vw,calc(100dvh-290px),460px)]'
+              ? 'max-w-[min(92vw,calc(100dvh-292px),460px)]'
               : 'max-w-[min(92vw,calc(100dvh-235px),490px)]'
           }`}
         >
@@ -1021,6 +1510,8 @@ export default function App() {
             floatingMessages={floatingMessages}
             particleBurst={particleBurst}
             nudging={nudging}
+            hammerMode={hammerMode}
+            targetFruit={levelConfig?.targetFruit}
             onCellClick={handleCellClick}
             onCellHover={handleCellHover}
             onBoardLeave={() => {
@@ -1034,22 +1525,21 @@ export default function App() {
           aria-label="Available blocks"
           className={`w-full ${
             levelConfig
-              ? 'max-w-[min(92vw,calc(100dvh-290px),460px)]'
+              ? 'max-w-[min(92vw,calc(100dvh-292px),460px)]'
               : 'max-w-[min(92vw,calc(100dvh-235px),490px)]'
-          } rounded-[20px] bg-[#fbf8f1]/95 shadow-[0_14px_30px_-14px_rgba(34,20,10,0.45)] border border-[#dfd2b8] p-2 sm:p-2.5 grid grid-cols-3 gap-2 shrink-0`}
+          } rounded-[20px] bg-[#fbf8f1]/95 shadow-[0_14px_30px_-14px_rgba(34,20,10,0.45)] border border-[#dfd2b8] p-2 grid grid-cols-3 gap-2 shrink-0`}
         >
           {tray.map((piece, idx) => {
             const isSelected = selectedPieceIndex === idx && !dragState?.moved;
             const isBeingDragged = dragState?.pieceIndex === idx && dragState.moved;
             const fits = pieceCanFit[idx];
 
-            // Scale tray preview neatly inside its slot
             const trayCellSize = piece
               ? Math.max(
                   14,
                   Math.min(
                     24,
-                    Math.floor(78 / Math.max(piece.rows, piece.cols)),
+                    Math.floor(76 / Math.max(piece.rows, piece.cols)),
                   ),
                 )
               : 20;
@@ -1057,7 +1547,7 @@ export default function App() {
             return (
               <div
                 key={piece ? piece.id : `empty_${idx}`}
-                className="relative h-[86px] sm:h-[96px] flex items-center justify-center rounded-[14px]"
+                className="relative h-[82px] sm:h-[92px] flex items-center justify-center rounded-[14px]"
               >
                 {piece ? (
                   <button
@@ -1090,22 +1580,22 @@ export default function App() {
           })}
         </section>
 
-        {/* Big, plain-language helper controls for kids and seniors */}
+        {/* Big, joyful 4-button helper toolbar */}
         <nav
-          aria-label="Helpers and controls"
+          aria-label="Helpers and power-ups"
           className={`w-full ${
             levelConfig
-              ? 'max-w-[min(92vw,calc(100dvh-290px),460px)]'
+              ? 'max-w-[min(92vw,calc(100dvh-292px),460px)]'
               : 'max-w-[min(92vw,calc(100dvh-235px),490px)]'
-          } grid grid-cols-3 gap-2 shrink-0`}
+          } grid grid-cols-4 gap-1.5 sm:gap-2 shrink-0`}
         >
           <button
             type="button"
             onClick={handleUndo}
             disabled={!undoSnapshot || isBusyClearing}
-            className="min-h-[46px] px-2.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] disabled:opacity-45 disabled:cursor-not-allowed text-[#241b14] text-sm sm:text-base font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+            className="min-h-[46px] px-1.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] disabled:opacity-45 disabled:cursor-not-allowed text-[#241b14] text-xs sm:text-sm font-semibold shadow-sm flex items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
           >
-            <Undo2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#5c4b3b]" />
+            <Undo2 className="w-4 h-4 text-[#5c4b3b] shrink-0" />
             <span>Undo</span>
           </button>
 
@@ -1113,7 +1603,7 @@ export default function App() {
             type="button"
             onClick={handleHint}
             disabled={isBusyClearing || isLoadingAd}
-            className={`min-h-[46px] px-2.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 text-sm sm:text-base font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-55 ${
+            className={`min-h-[46px] px-1.5 rounded-xl shadow-sm flex items-center justify-center gap-1 text-xs sm:text-sm font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-55 ${
               hintsLeft > 0
                 ? 'bg-[#fff2c2] hover:bg-[#ffe899] text-[#6b4600]'
                 : 'bg-[#e6f3ec] hover:bg-[#d5ebde] text-[#1f5c3f]'
@@ -1121,28 +1611,53 @@ export default function App() {
           >
             {hintsLeft > 0 ? (
               <>
-                <Lightbulb className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span className="tabular-nums">Hint ({hintsLeft})</span>
+                <Lightbulb className="w-4 h-4 shrink-0" />
+                <span className="tabular-nums">Hint {hintsLeft}</span>
               </>
             ) : (
               <>
-                <PlayCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span>+3 Hints</span>
+                <PlayCircle className="w-4 h-4 shrink-0" />
+                <span>+3</span>
               </>
             )}
           </button>
 
           <button
             type="button"
-            onClick={handleRestartClick}
-            className={`min-h-[46px] px-2.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 text-sm sm:text-base font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap ${
-              confirmRestart
-                ? 'bg-[#c93b3b] hover:bg-[#a82c2c] text-white'
+            onClick={handleToggleHammer}
+            disabled={isBusyClearing}
+            className={`min-h-[46px] px-1.5 rounded-xl shadow-sm flex items-center justify-center gap-1 text-xs sm:text-sm font-semibold transition-all active:scale-95 cursor-pointer whitespace-nowrap ${
+              hammerMode
+                ? 'bg-[#c93b3b] text-white ring-2 ring-[#ffe066]'
                 : 'bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14]'
             }`}
           >
-            <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>{confirmRestart ? 'Sure?' : 'Restart'}</span>
+            <Hammer
+              className={`w-4 h-4 shrink-0 ${
+                hammerMode ? 'text-white' : 'text-[#c2413a]'
+              }`}
+            />
+            <span className="tabular-nums">
+              {hammerMode
+                ? 'Cancel'
+                : progress.hammerCharges > 0
+                  ? `Pop ${progress.hammerCharges}`
+                  : `${POWERUP_COSTS.hammer}c`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShuffleTray}
+            disabled={isBusyClearing}
+            className="min-h-[46px] px-1.5 rounded-xl bg-[#fbf8f1]/95 hover:bg-[#fbf8f1] text-[#241b14] text-xs sm:text-sm font-semibold shadow-sm flex items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className="w-4 h-4 text-[#1f5c3f] shrink-0" />
+            <span className="tabular-nums">
+              {progress.shuffleCharges > 0
+                ? `New ${progress.shuffleCharges}`
+                : `${POWERUP_COSTS.shuffle}c`}
+            </span>
           </button>
         </nav>
       </main>
@@ -1169,34 +1684,57 @@ export default function App() {
       {screen === 'LEVEL_COMPLETE' && levelConfig && (
         <div className="fixed inset-0 z-40 bg-[#24160a]/55 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="paper-panel w-full max-w-[420px] rounded-[28px] p-7 text-center border border-[#dfd2b8] animate-pop-in">
-            <div className="w-16 h-16 mx-auto rounded-full bg-[#fff2c2] text-[#c48300] flex items-center justify-center mb-3">
-              <Star className="w-9 h-9 fill-current" />
+            <div className="flex items-center justify-center gap-2 mb-3">
+              {[1, 2, 3].map((n) => (
+                <Star
+                  key={n}
+                  className={`w-10 h-10 transition-transform ${
+                    n <= earnedStars
+                      ? 'text-[#d99710] fill-[#f5b82e] scale-110'
+                      : 'text-[#d8ccb2]'
+                  }`}
+                />
+              ))}
             </div>
             <h2 className="font-display text-3xl font-bold text-[#241b14]">
               Level {levelConfig.level} Complete!
             </h2>
-            <p className="mt-2 text-base text-[#5c4b3b]">
-              Lovely harvest! You scored{' '}
-              <strong className="text-[#1f5c3f] tabular-nums">{score} pts</strong>.
+            <p className="mt-1.5 text-sm text-[#6b5948]">
+              {levelConfig.worldName} · {levelConfig.titlePl}
             </p>
-            <div className="mt-6 flex flex-col gap-2.5">
+            <div className="mt-4 py-3 border-y border-[#e1d6c1] flex items-center justify-center gap-6 tabular-nums">
+              <div>
+                <div className="text-xs text-[#6b5948]">Score</div>
+                <div className="text-2xl font-bold text-[#1f5c3f]">{score}</div>
+              </div>
+              <div className="w-px h-8 bg-[#dfd4bf]" aria-hidden="true" />
+              <div>
+                <div className="text-xs text-[#6b5948]">Reward</div>
+                <div className="text-2xl font-bold text-[#c48300] flex items-center gap-1">
+                  <Coins className="w-5 h-5 text-[#e5a31d]" />+{earnedCoinsOnWin}
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col gap-2.5">
+              {currentLevel < MAX_LEVEL && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await maybeShowInterstitial();
+                    startGame('levels', currentLevel + 1);
+                  }}
+                  className="min-h-[56px] w-full rounded-2xl bg-[#1f5c3f] hover:bg-[#174931] text-white text-lg font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-95"
+                >
+                  <span>Next Level ({currentLevel + 1})</span>
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={async () => {
-                  await maybeShowInterstitial();
-                  startGame('levels', currentLevel + 1);
-                }}
-                className="min-h-[56px] w-full rounded-2xl bg-[#1f5c3f] hover:bg-[#174931] text-white text-lg font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-95"
-              >
-                <span>Next Level</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('TITLE_MENU')}
+                onClick={() => setShowLevelMap(true)}
                 className="min-h-[48px] w-full rounded-xl bg-[#e9dfcc] hover:bg-[#dfd3bc] text-[#241b14] text-base font-semibold cursor-pointer transition-colors"
               >
-                Back to Menu
+                Level Map
               </button>
             </div>
           </div>
@@ -1270,7 +1808,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setScreen('TITLE_MENU')}
-                className="min-h-[48px] w-full rounded-xl bg-[#e9dfcc] hover:bg-[#dfd3bc] text-[#241b14] text-base font-semibold cursor-pointer transition-colors"
+                className="min-h-[48px] w-full rounded-xl bg-transparent hover:bg-[#ede4d2] text-[#5c4b3b] text-base font-semibold cursor-pointer transition-colors"
               >
                 Back to Menu
               </button>
@@ -1279,7 +1817,25 @@ export default function App() {
         </div>
       )}
 
-      {/* Web preview dialog for rewarded ads (real AdMob runs on Android) */}
+      {showLevelMap && (
+        <LevelMapModal
+          progress={progress}
+          currentLevel={currentLevel}
+          onSelectLevel={(lvl) => startGame('levels', lvl)}
+          onClose={() => setShowLevelMap(false)}
+        />
+      )}
+
+      {showRewards && (
+        <RewardsModal
+          progress={progress}
+          onSelectBuddy={handleSelectBuddy}
+          onBuyBuddy={handleBuyBuddy}
+          onBuyPowerup={handleBuyPowerup}
+          onClose={() => setShowRewards(false)}
+        />
+      )}
+
       {pendingAdReward && (
         <AdPreviewModal
           rewardLabel={

@@ -8,6 +8,7 @@ import {
   NORMAL_FRUITS,
   Piece,
 } from './types';
+import { buildLevelConfig } from './worlds';
 
 interface ShapeDef {
   id: string;
@@ -472,91 +473,7 @@ export function findBestHint(
 }
 
 export function getLevelConfig(level: number): LevelConfig {
-  const presets: LevelConfig[] = [
-    {
-      level: 1,
-      titlePl: 'First Harvest',
-      goalType: 'lines',
-      target: 3,
-      descriptionPl: 'Clear 3 full rows or columns',
-      prefillCount: 10,
-      goldenOnBoard: 1,
-    },
-    {
-      level: 2,
-      titlePl: 'Sunny Basket',
-      goalType: 'score',
-      target: 140,
-      descriptionPl: 'Score 140 points',
-      prefillCount: 12,
-      goldenOnBoard: 1,
-    },
-    {
-      level: 3,
-      titlePl: 'Golden Apples',
-      goalType: 'gold',
-      target: 2,
-      descriptionPl: 'Collect 2 golden apples',
-      prefillCount: 14,
-      goldenOnBoard: 2,
-    },
-    {
-      level: 4,
-      titlePl: 'Tidy Orchard',
-      goalType: 'lines',
-      target: 5,
-      descriptionPl: 'Clear 5 full rows or columns',
-      prefillCount: 15,
-      goldenOnBoard: 2,
-    },
-    {
-      level: 5,
-      titlePl: 'Autumn Fair',
-      goalType: 'score',
-      target: 280,
-      descriptionPl: 'Score 280 points',
-      prefillCount: 16,
-      goldenOnBoard: 2,
-    },
-  ];
-
-  if (level <= presets.length) return presets[level - 1];
-
-  const cycle = (level - 1) % 3;
-  if (cycle === 0) {
-    const target = 4 + Math.min(8, Math.floor(level * 0.7));
-    return {
-      level,
-      titlePl: `Orchard Row ${level}`,
-      goalType: 'lines',
-      target,
-      descriptionPl: `Clear ${target} full rows or columns`,
-      prefillCount: Math.min(20, 12 + level),
-      goldenOnBoard: 2,
-    };
-  }
-  if (cycle === 1) {
-    const target = 180 + level * 45;
-    return {
-      level,
-      titlePl: `Harvest Day ${level}`,
-      goalType: 'score',
-      target,
-      descriptionPl: `Score ${target} points`,
-      prefillCount: Math.min(22, 12 + level),
-      goldenOnBoard: 2,
-    };
-  }
-  const target = 2 + Math.min(5, Math.floor(level / 3));
-  return {
-    level,
-    titlePl: `Golden Season ${level}`,
-    goalType: 'gold',
-    target,
-    descriptionPl: `Collect ${target} golden apples`,
-    prefillCount: Math.min(20, 12 + level),
-    goldenOnBoard: Math.min(3, Math.max(2, Math.floor(level / 4))),
-  };
+  return buildLevelConfig(level);
 }
 
 export function createSeededBoard(prefillCount: number, goldenCount: number): BoardGrid {
